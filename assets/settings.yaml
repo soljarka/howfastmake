@@ -1,0 +1,88 @@
+# hfm workspace settings. Read by every hfm command at the moment of use,
+# so an edit applies to the next session or phase without a restart.
+# Unknown keys produce a warning; an invalid value stops the command and names the key.
+
+version: 1                       # settings format version; must be 1
+
+records:
+  root: docs                     # directory, relative to the workspace, that holds run records (<root>/<yyyy-mm-dd>_<slug>/)
+
+repos: {}                        # name: path of each registered code repository, maintained by `hfm repo add`; empty = the workspace is the code repository
+
+decider:
+  backend: claude                # which model answers flow decisions: claude | jev
+  model: haiku                   # model name passed to the claude backend
+  min_confidence: 0.7            # 0 to 1; an answer below this becomes a question to the user
+  jev:
+    endpoint: ""                 # HTTP endpoint of the Jev API; required when backend is jev
+    api_key_env: JEV_API_KEY     # name of the environment variable that holds the Jev API key
+
+flow:
+  phases:                        # auto = the decider chooses; always | never override it
+    spec: auto                   # run-level spec phase (spec role writes spec.md)
+    design: auto                 # run-level design phase (designer role produces mockups)
+    plan: auto                   # plan phase (planner splits the work into steps)
+    step_spec: auto              # per-step spec, when a plan step needs one
+    step_design: auto            # per-step design, when a plan step needs one
+    pair: auto                   # pair programmer beside the implementer
+    document: auto               # wiki update; auto = the decider judges whether the change affects documented behaviour
+    publish: always              # push and open pull requests at the end of the run
+
+review:
+  mode: full                     # full = every enabled lane | economy = a single generic lane
+  verdict: decider               # who judges the aggregated review: decider | rule
+  threshold: 7.5                 # expected weighted average score, 0 to 10; evidence for the decider, a gate in rule mode
+  max_iterations: 3              # implement/review iterations per step before the user is asked
+  hard_fail_on: []               # severities (critical, major, minor, nit) that fail the review without asking the decider
+  rule_fail_on: [critical]       # rule mode only: severities that fail the review regardless of score
+  lanes:                         # one reviewer terminal per enabled lane; weight counts in the weighted average
+    architecture: { enabled: true, weight: 1.0 }   # structure, boundaries, dependencies
+    style:        { enabled: true, weight: 0.5 }   # readability and project conventions
+    business:     { enabled: true, weight: 1.0 }   # does the change do what the spec asks
+    testing:      { enabled: true, weight: 1.0 }   # test coverage and quality
+    security:     { enabled: true, weight: 1.0 }   # vulnerabilities and unsafe handling of input or secrets
+    generic:      { enabled: false, weight: 1.0 }  # all-round lane, used alone in economy mode
+    codex:                       # the non-Claude lane
+      enabled: true              # run this lane
+      weight: 1.0                # weight in the weighted average
+      external: true             # runs an external command instead of a Claude session
+      command: ["codex", "exec", "--full-auto"]    # receives the lane prompt as last argument
+      optional: true             # a missing binary skips the lane with a warning instead of failing
+
+roles:                           # per role: model, how the user talks to it (attach | relay | none), and how long its session is kept (run | step | phase | iteration | idle)
+  spec:        { model: opus,   interaction: attach, retain: run }        # questions the user, writes spec.md and step specs
+  designer:    { model: sonnet, interaction: attach, retain: phase }      # discusses UI, produces static mockups
+  planner:     { model: opus,   interaction: none,   retain: phase }      # splits the work into ordered steps in plan.md
+  implementer: { model: sonnet, interaction: none,   retain: step }       # writes the code and decisions.md
+  pair:        { model: sonnet, interaction: none,   retain: step }       # critiques the implementer as it works and approves
+  reviewer:    { model: sonnet, interaction: none,   retain: iteration }  # one session per review lane
+  documenter:  { model: sonnet, interaction: none,   retain: phase }      # brings the OpenWiki wiki in line with the change
+  publisher:   { model: haiku,  interaction: none,   retain: phase }      # writes the pull request and opens it
+  observer:    { enabled: false, model: haiku, interaction: none, retain: run }  # optional; watches the event log and flags anomalies
+  quick:       { model: sonnet, interaction: relay,  retain: idle }       # small ad-hoc tasks outside the flow; idle is valid only here
+
+quick:
+  idle_minutes: 30               # a warm quick session is killed after this many minutes without a task
+  scratch_dir: .hfm/scratch      # git-ignored; default place for new files during an active run
+
+sessions:
+  nudge_after_idle_seconds: 60   # a role idle this long without reporting is nudged once, then marked waiting
+  task_timeout_minutes: 60       # a role task running longer than this is flagged
+
+git:
+  branch_prefix: hfm/            # run branches are named <branch_prefix><run-slug>
+  worktree: false                # work in a git worktree instead of switching branches in place
+  commit_per_iteration: true     # the implementer commits at the end of each iteration
+
+documenter:
+  mode: agent                    # agent = a documenter Claude session edits the wiki | cli = the engine runs cli_command
+  targets: auto                  # where the wiki is updated: auto | touched_repos | workspace | both
+  wiki_dir: openwiki             # wiki directory inside each repository
+  init: false                    # run `openwiki code --init` where the wiki is missing
+  cli_command: ["openwiki", "--update"]   # command run in each target in cli mode
+
+publish:
+  draft: true                    # open pull requests as drafts
+  base: main                     # base branch of the pull requests
+
+ownership: {}                    # path pattern: role, overrides of the default ownership table (spec section 8)

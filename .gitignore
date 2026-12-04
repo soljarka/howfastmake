@@ -1,0 +1,18 @@
+# build output
+/bin/
+
+# local Go module and build caches (GOMODCACHE/GOCACHE kept inside the project)
+/.cache/
+
+# hfm runtime
+.hfm/run/
+.hfm/scratch/
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
